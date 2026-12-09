@@ -83,16 +83,19 @@
         </div>
         <div class="surprise-card">
             <button class="surprise-close" type="button" aria-label="Close birthday surprise">×</button>
-            <p class="surprise-kicker">✦ A WISH JUST FOR YOU ✦</p>
-            <div class="surprise-hearts" aria-hidden="true">♥ ✧ ♥</div>
-            <p class="surprise-cake" aria-hidden="true">🎂</p>
-            <h2 id="birthday-title">Happy Birthday,<br><span>Dharani Ma'am!</span></h2>
-            <p class="surprise-highlight">Keep smiling, keep shining and keep spreading happiness! ❤️</p>
-            <p id="birthday-message">You deserve all the beautiful things life has to offer.</p>
+            <p class="surprise-kicker">✦ YOUR NEXT SURPRISE ✦</p>
+            <h2 id="birthday-title">Scan the QR code<br><span>to open your surprise!</span></h2>
+            <img class="surprise-qr" id="surprise-qr" alt="QR code that opens the birthday surprise">
+            <p id="birthday-message">Point your phone camera at the code, or <a class="surprise-link"
+                href="https://dqr-rho.vercel.app/" target="_blank" rel="noopener noreferrer">open the surprise here</a>.</p>
             <p class="surprise-signoff">With love, your student ✨</p>
+            <p class="surprise-qr-error" id="surprise-qr-error" role="status" hidden>
+                The QR code could not be loaded. You can still open the surprise using the link above.
+            </p>
         </div>
     </div>
 
+    <audio id="background-music" src="audio1.mpeg" autoplay preload="auto" hidden aria-hidden="true"></audio>
     <script src="main.js"></script>
 </body>
 </html>

@@ -223,92 +223,132 @@ if (letterOpenButton) {
     });
 }
 
-// Generate a quiet instrumental ambience only after the visitor opts in
-const musicToggle = document.getElementById("music-toggle");
+const musicEnabledKey = "birthdayMusicEnabled";
+const musicPositionKey = "birthdayMusicPosition";
+const musicFinishedKey = "birthdayMusicFinished";
+const backgroundMusic = document.getElementById("background-music");
+const clearMusicState = () => {
+    try {
+        sessionStorage.removeItem(musicEnabledKey);
+        sessionStorage.removeItem(musicPositionKey);
+    } catch (error) {
+        console.error("Unable to clear the background music state.", error);
+    }
+};
 
-if (musicToggle) {
-    const musicLabel = musicToggle.querySelector(".music-label");
-    const musicStatus = document.getElementById("music-status");
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    let audioContext = null;
-    let musicTimer = null;
-    let chordIndex = 0;
-    const chords = [
-        [261.63, 329.63, 392.00],
-        [220.00, 261.63, 329.63],
-        [174.61, 220.00, 261.63],
-        [196.00, 246.94, 293.66]
-    ];
+if (backgroundMusic) {
+    let musicStarting = false;
+    let musicEnabled = false;
+    let musicFinished = false;
+    let savedPosition = 0;
 
-    const playChord = () => {
-        if (!audioContext) return;
+    try {
+        musicFinished = sessionStorage.getItem(musicFinishedKey) === "true";
+        musicEnabled = !musicFinished && sessionStorage.getItem(musicEnabledKey) === "true";
+        savedPosition = Number(sessionStorage.getItem(musicPositionKey)) || 0;
+    } catch (error) {
+        console.error("Unable to restore the background music state.", error);
+    }
 
-        const now = audioContext.currentTime;
-        const notes = chords[chordIndex % chords.length];
-        chordIndex += 1;
+    if (musicFinished) {
+        backgroundMusic.removeAttribute("autoplay");
+        backgroundMusic.pause();
+    }
 
-        notes.forEach((frequency, index) => {
-            const oscillator = audioContext.createOscillator();
-            const volume = audioContext.createGain();
-            oscillator.type = "sine";
-            oscillator.frequency.value = frequency;
-            volume.gain.setValueAtTime(0.0001, now);
-            volume.gain.exponentialRampToValueAtTime(index === 0 ? 0.012 : 0.008, now + 0.8);
-            volume.gain.exponentialRampToValueAtTime(0.0001, now + 3.8);
-            oscillator.connect(volume);
-            volume.connect(audioContext.destination);
-            oscillator.start(now);
-            oscillator.stop(now + 4);
-        });
-    };
+    const restorePosition = () => {
+        if (savedPosition <= 0 || !Number.isFinite(backgroundMusic.duration) ||
+            backgroundMusic.duration <= 0) return;
 
-    const stopMusic = async () => {
-        if (musicTimer) {
-            window.clearInterval(musicTimer);
-            musicTimer = null;
-        }
-
-        if (audioContext && audioContext.state !== "closed") {
-            await audioContext.close();
-            audioContext = null;
-        }
-
-        musicToggle.setAttribute("aria-pressed", "false");
-        musicToggle.setAttribute("aria-label", "Play soft instrumental music");
-        musicLabel.textContent = "Play soft music";
-    };
-
-    musicToggle.addEventListener("click", async () => {
-        if (musicToggle.getAttribute("aria-pressed") === "true") {
-            await stopMusic();
-            musicStatus.textContent = "Music paused.";
+        if (savedPosition >= backgroundMusic.duration) {
+            musicEnabled = false;
+            musicFinished = true;
+            try {
+                sessionStorage.setItem(musicFinishedKey, "true");
+            } catch (error) {
+                console.error("Unable to save the completed music state.", error);
+            }
+            clearMusicState();
+            savedPosition = 0;
             return;
         }
 
-        if (!AudioContext) {
-            musicStatus.textContent = "Soft music is not supported in this browser.";
-            return;
+        backgroundMusic.currentTime = savedPosition;
+        savedPosition = 0;
+    };
+
+    const startBackgroundMusic = async () => {
+        if (musicFinished || musicStarting || !backgroundMusic.paused) return;
+
+        musicStarting = true;
+        musicEnabled = true;
+        try {
+            sessionStorage.setItem(musicEnabledKey, "true");
+        } catch (error) {
+            console.error("Unable to save the background music state.", error);
         }
 
         try {
-            audioContext = new AudioContext();
-            await audioContext.resume();
-            chordIndex = 0;
-            playChord();
-            musicTimer = window.setInterval(playChord, 3600);
-            musicToggle.setAttribute("aria-pressed", "true");
-            musicToggle.setAttribute("aria-label", "Mute soft instrumental music");
-            musicLabel.textContent = "Mute music";
-            musicStatus.textContent = "Soft instrumental ambience is playing.";
+            await backgroundMusic.play();
+            document.removeEventListener("pointerdown", startBackgroundMusic);
+            document.removeEventListener("keydown", startBackgroundMusic);
         } catch (error) {
-            if (audioContext && audioContext.state !== "closed") {
-                await audioContext.close();
-            }
-            audioContext = null;
-            musicStatus.textContent = "Could not start music. Please try again.";
-            console.error("Unable to start the letter page music.", error);
+            console.error("Unable to start the background music.", error);
+        } finally {
+            musicStarting = false;
+        }
+    };
+
+    backgroundMusic.addEventListener("play", () => {
+        musicEnabled = true;
+        try {
+            sessionStorage.setItem(musicEnabledKey, "true");
+        } catch (error) {
+            console.error("Unable to save the background music state.", error);
         }
     });
+
+    backgroundMusic.addEventListener("ended", () => {
+        musicEnabled = false;
+        musicFinished = true;
+        try {
+            sessionStorage.setItem(musicFinishedKey, "true");
+        } catch (error) {
+            console.error("Unable to save the completed music state.", error);
+        }
+        clearMusicState();
+        document.removeEventListener("pointerdown", startBackgroundMusic);
+        document.removeEventListener("keydown", startBackgroundMusic);
+    });
+
+    window.addEventListener("pagehide", () => {
+        if (!musicEnabled && backgroundMusic.paused) return;
+
+        try {
+            sessionStorage.setItem(musicEnabledKey, "true");
+            const position = backgroundMusic.readyState >= 2
+                ? backgroundMusic.currentTime
+                : savedPosition;
+            sessionStorage.setItem(musicPositionKey, String(position));
+        } catch (error) {
+            console.error("Unable to save the background music position.", error);
+        }
+    });
+
+    document.addEventListener("pointerdown", startBackgroundMusic);
+    document.addEventListener("keydown", startBackgroundMusic);
+
+    const resumeSavedMusic = () => {
+        restorePosition();
+        if (musicEnabled) {
+            startBackgroundMusic();
+        }
+    };
+
+    if (backgroundMusic.readyState >= 1) {
+        resumeSavedMusic();
+    } else {
+        backgroundMusic.addEventListener("loadedmetadata", resumeSavedMusic, { once: true });
+    }
 }
 
 // Simulated cake cutting and birthday surprise
@@ -319,11 +359,19 @@ if (cutCakeButton) {
     const birthdaySurprise = document.getElementById("birthday-surprise");
     const surpriseClose = birthdaySurprise.querySelector(".surprise-close");
     const surpriseCard = birthdaySurprise.querySelector(".surprise-card");
+    const surpriseLink = birthdaySurprise.querySelector(".surprise-link");
+    const surpriseQr = birthdaySurprise.querySelector("#surprise-qr");
+    const surpriseQrError = birthdaySurprise.querySelector("#surprise-qr-error");
     const particleContainer = document.getElementById("celebration-particles");
     const celebrationColors = ["#ffd875", "#fff1bd", "#ff687d", "#e7a5a9", "#f7e7d0"];
     let surpriseTimer = null;
     let petalRevealTimer = null;
     let cakeCutStarted = false;
+
+    surpriseQr.addEventListener("error", () => {
+        surpriseQrError.hidden = false;
+        console.error("Unable to load the birthday surprise QR code.");
+    });
 
     const addParticle = (className, duration, delay) => {
         const particle = document.createElement("span");
@@ -378,11 +426,14 @@ if (cutCakeButton) {
     };
 
     const closeSurprise = () => {
+        if (birthdaySurprise.hidden) return;
+
         window.clearTimeout(petalRevealTimer);
         birthdaySurprise.hidden = true;
         surpriseCard.classList.remove("revealed");
         document.body.style.overflow = "";
         cutCakeButton.focus();
+        launchCelebration();
     };
 
     cutCakeButton.addEventListener("click", () => {
@@ -400,6 +451,7 @@ if (cutCakeButton) {
             birthdaySurprise.hidden = false;
             document.body.style.overflow = "hidden";
             surpriseClose.focus();
+            surpriseQr.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(surpriseLink.href)}`;
             launchCelebration();
             petalRevealTimer = window.setTimeout(() => {
                 if (!birthdaySurprise.hidden) {
