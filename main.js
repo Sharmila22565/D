@@ -242,12 +242,28 @@ if (backgroundMusic) {
     let musicFinished = false;
     let savedPosition = 0;
 
+    if (isHomePage) {
+        try {
+            sessionStorage.removeItem(musicEnabledKey);
+            sessionStorage.removeItem(musicPositionKey);
+            sessionStorage.removeItem(musicFinishedKey);
+        } catch (error) {
+            console.error("Unable to reset the background music state.", error);
+        }
+    }
+
     try {
         musicFinished = sessionStorage.getItem(musicFinishedKey) === "true";
         musicEnabled = !musicFinished && sessionStorage.getItem(musicEnabledKey) === "true";
         savedPosition = Number(sessionStorage.getItem(musicPositionKey)) || 0;
     } catch (error) {
         console.error("Unable to restore the background music state.", error);
+    }
+
+    if (isHomePage) {
+        musicFinished = false;
+        musicEnabled = true;
+        savedPosition = 0;
     }
 
     if (musicFinished) {
@@ -344,7 +360,9 @@ if (backgroundMusic) {
         }
     };
 
-    if (backgroundMusic.readyState >= 1) {
+    if (isHomePage) {
+        startBackgroundMusic();
+    } else if (backgroundMusic.readyState >= 1) {
         resumeSavedMusic();
     } else {
         backgroundMusic.addEventListener("loadedmetadata", resumeSavedMusic, { once: true });
